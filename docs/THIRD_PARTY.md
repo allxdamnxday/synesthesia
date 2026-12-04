@@ -13,6 +13,7 @@ unmodified packages. Versions are pinned exactly in `package.json`.
 | zustand | 5.0.15 | MIT | App state stores |
 | idb | 8.0.3 | ISC | IndexedDB wrapper for the library |
 | fflate | 0.8.3 | MIT | Zip backup and restore |
+| @mediapipe/tasks-vision | 1.2.3 | Apache-2.0 | Live body segmentation and pose tracking |
 
 Mediabunny is used as published on npm, without modification, so MPL-2.0's file-level
 copyleft places no obligations on this project's own code.
@@ -30,6 +31,8 @@ you add something that ships, add it to `scripts/third-party-notices.mjs` too.
 | File | Source | Version | License | SHA-256 |
 |---|---|---|---|---|
 | `public/vendor/opencv/opencv.js` | https://docs.opencv.org/4.13.0/opencv.js (official build) | OpenCV 4.13.0 | Apache-2.0 (`public/vendor/opencv/LICENSE`) | `63366510248adf3a7eddf3e793dd825404efb7df3749f4d6f8557c7fa4ca8aa0` |
+| `public/vendor/mediapipe/pose_landmarker_lite.task` | https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task | Lite, float16, 1 | Apache-2.0 | `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` |
+| `public/vendor/mediapipe/vision_wasm_*` | MediaPipe Tasks Vision 1.2.3 package | 1.2.3 | Apache-2.0 | Local browser runtime |
 | `public/fonts/AtkinsonHyperlegibleNext-{Light,Regular,SemiBold}.woff2` | https://github.com/googlefonts/atkinson-hyperlegible-next at commit `7925f50f649b3813257faf2f4c0b381011f434f1` | 2.x (2025) | SIL OFL 1.1 (`public/fonts/OFL.txt`) | Light `129a2785…d909`, Regular `378aea0f…9c54`, SemiBold `4ab00275…829a` |
 
 OpenCV.js is a single file with the WebAssembly embedded; it is loaded lazily, only when
@@ -62,9 +65,3 @@ cross-origin-isolation headers.
 | @playwright/test | 1.63.0 | Apache-2.0 | End-to-end tests (drives installed Google Chrome) |
 | vite-plugin-pwa | 1.3.0 | MIT | Service worker and web app manifest for offline use (M8) |
 | workbox-build, workbox-window | 7.4.1 | MIT | Peer dependencies of vite-plugin-pwa (build-time precache generation; the generated service worker ships) |
-
-## Development tools on the builder's machine (not in the repo)
-
-| Tool | License | Use |
-|---|---|---|
-| FFmpeg / ffprobe 8.1 | LGPL/GPL (tool only; never shipped or linked) | Generating synthetic test clips and checking exported MP4s. Generated clips are committed, so nobody else needs FFmpeg. |

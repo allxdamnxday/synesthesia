@@ -11,7 +11,9 @@ import { measureThisComputer } from '../../studio/measure';
 import { FALLBACK_QUALITY } from '../../studio/quality';
 import { StudioRuntime, type PictureProblem } from '../../studio/runtime';
 import { CloseIcon } from '../../ui/icons';
+import { soundMetas, visualMetas } from '../../studio/catalog';
 import styles from './Studio.module.css';
+import { StudioSourceVideo, type StudioView } from './StudioSource';
 
 /** Hide the pointer after this long without movement in presentation mode. */
 const CURSOR_IDLE_MS = 2000;
@@ -59,7 +61,19 @@ function clipView(composition: Composition, opacity: number): ClipLayerView {
  * computer for "Automatic" preview quality. While the Clip slider is up, the clip lies over
  * the canvas (SPEC 6.3 "Clip layer"); at 0 there is no clip here at all.
  */
-export function StudioStage({ ref }: { ref?: Ref<HTMLDivElement> }) {
+export function StudioStage({
+  ref,
+  view,
+  onViewChange,
+  clipAvailable,
+  sourceBlob,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  view: StudioView;
+  onViewChange: (view: StudioView) => void;
+  clipAvailable: boolean;
+  sourceBlob: Blob | null;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const runtimeRef = useRef<StudioRuntime | null>(null);
   const clipLayerRef = useRef<ClipLayer | null>(null);
@@ -68,7 +82,7 @@ export function StudioStage({ ref }: { ref?: Ref<HTMLDivElement> }) {
   const composition = useStudioStore((s) => s.composition);
   const picture = useStudioStore((s) => s.picture);
   const presentation = useStudioStore((s) => s.presentation);
-  const clipShown = useStudioStore((s) => s.clipOpacity > 0);
+  const clipShown = useStudioStore((s) => s.clipOpacity > 0) && view === 'result';
   const clipOpacity = useStudioStore((s) => s.clipOpacity);
   const [cursorHidden, setCursorHidden] = useState(false);
   const measuring = quality === null;
@@ -163,7 +177,7 @@ export function StudioStage({ ref }: { ref?: Ref<HTMLDivElement> }) {
       layer.dispose();
       clipLayerRef.current = null;
     };
-  }, [measuring, session, clipShown]);
+  }, [measuring, session, clipShown, view]);
 
   useEffect(() => {
     if (composition) clipLayerRef.current?.update(clipView(composition, clipOpacity));
@@ -192,6 +206,14 @@ export function StudioStage({ ref }: { ref?: Ref<HTMLDivElement> }) {
   }, [presentation]);
 
   const store = useStudioStore.getState;
+  const selectedVisualName = visualMetas().find(
+    (material) => material.id === composition?.visual.materialId,
+  )?.name;
+  const selectedSoundName = soundMetas().find(
+    (material) => material.id === composition?.sound.materialId,
+  )?.name;
+  const visualName = selectedVisualName ?? 'Visual';
+  const soundName = selectedSoundName ?? 'Sound';
   const classes = [styles.stage, cursorHidden ? styles.cursorHidden : ''].filter(Boolean).join(' ');
   // On phones the stage takes the composition's shape (Studio.module.css).
   const aspect = composition
@@ -200,8 +222,71 @@ export function StudioStage({ ref }: { ref?: Ref<HTMLDivElement> }) {
       } as CSSProperties)
     : undefined;
   return (
-    <div ref={ref} className={classes} style={aspect}>
-      <div ref={hostRef} className={styles.canvasHost} />
+    <div ref={ref} className={classes} style={aspect} data-view={view}>
+      {presentation ? null : (
+        <div className={styles.stageHeader}>
+          <div>
+            <span className={styles.eyebrow}>Composition preview</span>
+            <strong>
+              {visualName} and {soundName}
+            </strong>
+            <small>{composition?.name}</small>
+          </div>
+          <div className={styles.viewChoices}>
+            <div className={styles.viewToolbar} role="group" aria-label="Preview view">
+              <button
+                type="button"
+                onClick={() => onViewChange('source')}
+                disabled={!clipAvailable}
+                aria-pressed={view === 'source'}
+                title={
+                  clipAvailable
+                    ? 'Show the original camera video'
+                    : 'No original video was saved with this composition'
+                }
+              >
+                Original
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewChange('result')}
+                aria-pressed={view === 'result'}
+                title="Show the generated visual"
+              >
+                Result
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewChange('split')}
+                disabled={!clipAvailable}
+                aria-pressed={view === 'split'}
+                title={
+                  clipAvailable
+                    ? 'Show the original video beside the generated visual'
+                    : 'No original video was saved with this composition'
+                }
+              >
+                Compare
+              </button>
+            </div>
+            {!clipAvailable ? (
+              <span className={styles.viewHint}>Original video not saved</span>
+            ) : null}
+          </div>
+        </div>
+      )}
+      <div className={styles.stagePanes}>
+        <div className={styles.resultPane}>
+          {view === 'split' ? <span className={styles.paneLabel}>Generated result</span> : null}
+          <div ref={hostRef} className={styles.canvasHost} />
+        </div>
+        {clipAvailable && view !== 'result' ? (
+          <div className={styles.sourcePane}>
+            {view === 'split' ? <span className={styles.paneLabel}>Original movement</span> : null}
+            <StudioSourceVideo sourceBlob={sourceBlob} />
+          </div>
+        ) : null}
+      </div>
       {presentation ? (
         <button
           type="button"

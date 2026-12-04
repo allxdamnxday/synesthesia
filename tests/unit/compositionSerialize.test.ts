@@ -13,7 +13,7 @@ import type { JsonObject } from '../../src/signature/serialize';
 function makeComposition(overrides: Partial<Composition> = {}): Composition {
   return {
     format: 'sp-composition',
-    version: 1,
+    version: 2,
     id: 'c0ffee00-0000-4000-8000-000000000001',
     name: 'Track 07',
     createdAt: '2026-09-28T10:00:00.000Z',
@@ -51,6 +51,7 @@ function makeComposition(overrides: Partial<Composition> = {}): Composition {
     status: 'kept',
     notes: 'The honey hides the blink.\nTry less viscosity.',
     thumbnail: 'data:image/png;base64,iVBORw0KGgo=',
+    performance: { origin: 'studio', sourceType: 'recordedClip' },
     ...overrides,
   };
 }
@@ -70,6 +71,50 @@ function catchError(fn: () => unknown): FileFormatError {
 }
 
 describe('composition files', () => {
+  it.each([
+    'signature',
+    'wake',
+    'displacement',
+    'lines',
+    'sampled-displacement',
+    'ripples',
+  ] as const)('preserves %s mapping independently of the medium', (mapping) => {
+    const c = makeComposition();
+    c.visual.mapping = mapping;
+    c.visual.properties.size = 0.7;
+    expect(parseComposition(serializeComposition(c)).visual).toEqual(c.visual);
+  });
+
+  it.each([
+    ['warp-grass', 'grass', 'displacement'],
+    ['warp-colors', 'signature', 'signature'],
+  ])('converts retired %s to %s', (oldId, materialId, mapping) => {
+    const c = makeComposition();
+    c.visual.materialId = oldId;
+    (c.visual as { mapping: string }).mapping = 'warping';
+    const result = parseComposition(serializeComposition(c));
+    expect(result.visual.materialId).toBe(materialId);
+    expect(result.visual.mapping).toBe(mapping);
+  });
+
+  it('moves saved Warping bubbles into existing Movement bubbles', () => {
+    const c = makeComposition();
+    c.visual.materialId = 'warp-bubbles';
+    (c.visual as { mapping: string }).mapping = 'warping';
+    const result = parseComposition(serializeComposition(c));
+    expect(result.visual.materialId).toBe('bubbles');
+    expect(result.visual.mapping).toBe('displacement');
+    expect(result.visual.properties).toEqual(c.visual.properties);
+  });
+
+  it('migrates the prototype displacement medium to Water with displacement mapping', () => {
+    const c = makeComposition();
+    c.visual.materialId = 'displacement';
+    const back = parseComposition(serializeComposition(c));
+    expect(back.visual.materialId).toBe('water');
+    expect(back.visual.mapping).toBe('displacement');
+  });
+
   it('round-trip exactly', () => {
     const c = makeComposition();
     const text = serializeComposition(c);
@@ -102,7 +147,50 @@ describe('composition files', () => {
       'updatedAt',
       'signature',
     ]);
-    expect(keys.at(-1)).toBe('thumbnail');
+    expect(keys.at(-1)).toBe('performance');
+  });
+
+  it('migrates version 1 studio compositions without changing their editable settings', () => {
+    const current = rawCopy(makeComposition());
+    const old: JsonObject = { ...current, version: 1 };
+    delete old.performance;
+    const migrated = parseComposition(JSON.stringify(old));
+    expect(migrated.version).toBe(2);
+    expect(migrated.performance).toEqual({ origin: 'studio', sourceType: 'recordedClip' });
+    expect(migrated.visual).toEqual(makeComposition().visual);
+    expect(migrated.sound).toEqual(makeComposition().sound);
+  });
+
+  it('round-trips live performance provenance and recording links', () => {
+    const performance = {
+      origin: 'performance' as const,
+      sourceType: 'liveCamera' as const,
+      sessionId: 'session-1',
+      motionSignatureId: 'signature-1',
+      generatedVideoAssetId: 'generated-1',
+      duration: 12.5,
+      recordedAt: '2026-10-20T08:58:00.000Z',
+      recordingStatus: 'generated-only' as const,
+      mappingSettings: { intensity: 1.2, volume: 0.7, muted: false, sensitivity: 1, bodyTrackingEnabled: true },
+      timestampedSettingChanges: [
+        {
+          atSec: 2,
+          visualMaterialId: 'water',
+          visualMapping: 'ripples' as const,
+          soundMaterialId: 'breath',
+          intensity: 1.2,
+          volume: 0.7,
+          muted: false,
+          sensitivity: 1,
+          visualProperties: { brightness: 0.65 },
+          soundProperties: { viscosity: 0.7 },
+          bodyTrackingEnabled: false,
+        },
+      ],
+    };
+    expect(parseComposition(serializeComposition(makeComposition({ performance }))).performance).toEqual(
+      performance,
+    );
   });
 
   it('refuse text that is not JSON', () => {

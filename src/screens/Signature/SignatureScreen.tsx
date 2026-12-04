@@ -194,7 +194,7 @@ function SignatureView({ signature }: { signature: KineticSignature }) {
               >
                 Start a composition
               </Button>
-              <p className={styles.wayText}>Shape one piece by hand in the Studio.</p>
+              <p className={styles.wayText}>Apply a visual and sound material to this raw movement in Studio. The geometric wake below is not the original performance video.</p>
             </div>
             <div className={styles.way}>
               <Button onClick={() => navigate(`/album/new/${encodeURIComponent(signature.id)}`)}>

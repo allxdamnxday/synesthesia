@@ -1,0 +1,22 @@
+.page{width:100%;max-width:1180px;margin:0 auto;padding:var(--space-6) var(--space-5);display:grid;gap:var(--space-5);font-family:'DM Sans',system-ui,sans-serif}
+.page header span{color:var(--color-water);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.page h1{margin:var(--space-1) 0;font-family:'Manrope',sans-serif}
+.page header p{margin:0;color:var(--color-mist)}
+.notice,.summary,.preview,.empty{padding:var(--space-4);border:1px solid color-mix(in srgb,var(--color-silt) 50%,transparent);border-radius:var(--radius-lg);background:var(--color-basin)}
+.notice{border-left:4px solid var(--color-water)}
+.summary{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;gap:var(--space-5)}
+.summary label{display:grid;align-content:start;gap:var(--space-2);font-weight:700}
+.summary input{min-height:var(--hit-min);padding:var(--space-2) var(--space-3);border:1px solid color-mix(in srgb,var(--color-pearl) 18%,transparent);border-radius:var(--radius-md);background:var(--color-basin-raised);color:var(--color-pearl)}
+.summary dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
+.summary dl div{padding:var(--space-3);background:color-mix(in srgb,var(--color-deep) 35%,transparent);border-radius:var(--radius-md)}
+.summary dt{color:var(--color-mist);font-size:var(--font-size-sm)}.summary dd{margin:var(--space-1) 0 0}
+.previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--space-4)}
+.preview h3{margin-top:0}.preview video{width:100%;max-height:420px;background:#000;border-radius:var(--radius-md)}
+.empty{color:var(--color-mist)}
+.actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--space-2)}
+@media(max-width:700px){.summary{grid-template-columns:1fr}.summary dl{grid-template-columns:1fr}.actions>*{width:100%}}
+
+.preview .recordedVideo{display:block;aspect-ratio:16/9;object-fit:contain;height:auto;background:#050a0e}
+.previewError{display:grid;gap:8px;margin-top:12px;color:var(--color-honey)}
+.previewError p{margin:0;font-size:13px;line-height:1.5}
+.previewError button{justify-self:start}

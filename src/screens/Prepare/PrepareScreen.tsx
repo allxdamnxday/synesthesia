@@ -20,6 +20,7 @@ import {
 import { CLIP_FORMAT_MESSAGE, EXTRACTION_FAILED_MESSAGE } from '../../signature/extractProtocol';
 import { useLibraryStore } from '../../state/libraryStore';
 import { extractionOptions, usePrepareStore } from '../../state/prepareStore';
+import { Button } from '../../ui/Button';
 import { GuideLink } from '../../ui/GuideLink';
 import { centeredRect, type NormRect } from '../../ui/rectMath';
 import type { SliderPhase } from '../../ui/Slider';
@@ -74,6 +75,150 @@ function technicalDetail(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}${detail}` : String(error);
 }
 
+function WebcamPreview({
+  onStop,
+  onRecorded,
+}: {
+  onStop: () => void;
+  onRecorded: (file: File) => void;
+}) {
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [recording, setRecording] = useState<'idle' | 'recording' | 'finishing'>('idle');
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const previewRef = useRef<HTMLVideoElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+
+  useEffect(() => {
+    const preview = previewRef.current;
+    if (!preview) return;
+
+    let cancelled = false;
+    let stream: MediaStream | undefined;
+
+    async function openCamera() {
+      if (cancelled) return;
+      try {
+        const camera = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+
+        // Permission can arrive after the user has stopped or left the page.
+        if (cancelled) {
+          camera.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        stream = camera;
+        if (preview) preview.srcObject = camera;
+      } catch {
+        if (cancelled) return;
+        setCameraError('Could not open the camera. Check your browser permissions.');
+      }
+    }
+
+    queueMicrotask(() => void openCamera());
+
+    return () => {
+      cancelled = true;
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      stream?.getTracks().forEach((track) => track.stop());
+      preview.srcObject = null;
+    };
+  }, []);
+
+  function startRecording() {
+    const stream = previewRef.current?.srcObject;
+    if (!(stream instanceof MediaStream) || recorderRef.current) return;
+    setRecordingError(null);
+
+    if (typeof MediaRecorder === 'undefined') {
+      setRecordingError('This browser does not support webcam recording.');
+      return;
+    }
+    const mimeType = ['video/webm;codecs=vp8', 'video/mp4'].find((type) =>
+      MediaRecorder.isTypeSupported(type),
+    );
+    if (!mimeType) {
+      setRecordingError('This browser cannot record a WebM or MP4 video.');
+      return;
+    }
+
+    try {
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = ({ data }) => {
+        if (recorderRef.current === recorder && data.size > 0) chunks.push(data);
+      };
+      recorder.onerror = () => {
+        if (recorderRef.current !== recorder) return;
+        recorderRef.current = null;
+        setRecording('idle');
+        setRecordingError('The recording stopped unexpectedly. Try again.');
+      };
+      recorder.onstop = () => {
+        if (recorderRef.current !== recorder) return;
+        recorderRef.current = null;
+        setRecording('idle');
+        if (chunks.length === 0) {
+          setRecordingError('No video was recorded. Try recording for a few seconds.');
+          return;
+        }
+        const extension = mimeType === 'video/mp4' ? 'mp4' : 'webm';
+        onRecorded(new File(chunks, `Webcam recording.${extension}`, { type: recorder.mimeType }));
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording('recording');
+    } catch {
+      setRecordingError('Could not start recording. Try again.');
+    }
+  }
+
+  function stopRecording() {
+    const recorder = recorderRef.current;
+    if (recorder?.state !== 'recording') return;
+    setRecording('finishing');
+    recorder.stop();
+  }
+
+  return (
+    <div className={styles.webcam}>
+      <video
+        ref={previewRef}
+        autoPlay
+        muted
+        playsInline
+        aria-label="Webcam preview"
+        onPlaying={() => setCameraReady(true)}
+      />
+      <div className={styles.webcamControls}>
+        {cameraReady && recording === 'idle' ? (
+          <Button variant="primary" onClick={startRecording}>
+            Start Recording
+          </Button>
+        ) : null}
+        {recording === 'recording' ? (
+          <>
+            <Button variant="primary" onClick={stopRecording}>
+              Stop Recording
+            </Button>
+            <p role="status">Recording…</p>
+          </>
+        ) : null}
+        {recording === 'finishing' ? <p role="status">Finishing recording…</p> : null}
+        {recording === 'idle' ? (
+          <Button onClick={onStop}>{cameraError ? 'Back to sources' : 'Stop Camera'}</Button>
+        ) : null}
+        {cameraError || recordingError ? <p role="alert">{cameraError ?? recordingError}</p> : null}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Prepare (SPEC 6.2): bring in a clip, shape it (trim, speed, rotate, mirror, focus area,
  * sensitivity), extract its signature, then name it and save it.
@@ -94,6 +239,7 @@ export function PrepareScreen(_props: { params?: Record<string, string> }) {
       hideSource: s.hideSource,
     })),
   );
+  const [cameraOn, setCameraOn] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const url = useObjectUrl(file);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
@@ -159,6 +305,7 @@ export function PrepareScreen(_props: { params?: Record<string, string> }) {
   const openFile = useCallback(async (candidate: File) => {
     if (usePrepareStore.getState().status === 'extracting') return;
     const token = ++openToken.current;
+    setCameraOn(false);
     usePrepareStore.getState().startOpening();
     try {
       const info = await probeClip(candidate);
@@ -397,7 +544,12 @@ export function PrepareScreen(_props: { params?: Record<string, string> }) {
       : undefined;
 
   return (
-    <section className={styles.screen} aria-labelledby="prepare-title" data-mode={mode}>
+    <section
+      className={styles.screen}
+      aria-labelledby="prepare-title"
+      data-mode={mode}
+      data-chooser={mode === 'empty' && !cameraOn ? '' : undefined}
+    >
       <div className={styles.layout}>
         <div className={styles.work}>
           <div
@@ -430,9 +582,20 @@ export function PrepareScreen(_props: { params?: Record<string, string> }) {
                 {split ? <span className={styles.caption}>Wake</span> : null}
               </div>
             ) : null}
-            {mode === 'empty' ? (
-              <DropZone onFiles={onFiles} dragging={dragging} opening={status === 'opening'} />
-            ) : null}
+            {mode === 'empty' &&
+              (cameraOn ? (
+                <WebcamPreview
+                  onStop={() => setCameraOn(false)}
+                  onRecorded={(recorded) => onFiles([recorded])}
+                />
+              ) : (
+                <DropZone
+                  onFiles={onFiles}
+                  dragging={dragging}
+                  opening={status === 'opening'}
+                  onUseWebcam={() => setCameraOn(true)}
+                />
+              ))}
             {dragging && mode !== 'empty' ? (
               <div className={styles.dropHint} aria-hidden="true">
                 Drop to use this clip instead
@@ -460,35 +623,37 @@ export function PrepareScreen(_props: { params?: Record<string, string> }) {
           ) : null}
         </div>
 
-        <aside className={styles.panel} aria-labelledby="prepare-title">
-          <div className={styles.titleRow}>
-            <h1 id="prepare-title" className={styles.title}>
-              Prepare
-            </h1>
-            <GuideLink section="prepare" />
-          </div>
-          {mode === 'empty' ? <EmptyPanel onFiles={onFiles} /> : null}
-          {mode === 'clip' ? (
-            <SetupPanel
-              onFiles={onFiles}
-              onExtract={extract}
-              onCancel={cancel}
-              onDrawBox={drawBox}
-              onStartHere={startHere}
-              onEndHere={endHere}
-              playerReady={player.ready}
-            />
-          ) : null}
-          {mode === 'signature' ? (
-            <SignaturePanel
-              onSave={(thenOpen) => void save(thenOpen)}
-              onOpenInStudio={openInStudio}
-              onExtractAgain={extractAgain}
-              saving={saving}
-              saveError={saveError}
-            />
-          ) : null}
-        </aside>
+        {mode === 'empty' && !cameraOn ? null : (
+          <aside className={styles.panel} aria-labelledby="prepare-title">
+            <div className={styles.titleRow}>
+              <h1 id="prepare-title" className={styles.title}>
+                Prepare
+              </h1>
+              <GuideLink section="prepare" />
+            </div>
+            {mode === 'empty' ? <EmptyPanel /> : null}
+            {mode === 'clip' ? (
+              <SetupPanel
+                onFiles={onFiles}
+                onExtract={extract}
+                onCancel={cancel}
+                onDrawBox={drawBox}
+                onStartHere={startHere}
+                onEndHere={endHere}
+                playerReady={player.ready}
+              />
+            ) : null}
+            {mode === 'signature' ? (
+              <SignaturePanel
+                onSave={(thenOpen) => void save(thenOpen)}
+                onOpenInStudio={openInStudio}
+                onExtractAgain={extractAgain}
+                saving={saving}
+                saveError={saveError}
+              />
+            ) : null}
+          </aside>
+        )}
       </div>
     </section>
   );

@@ -14,7 +14,7 @@ import { VisualRunner, stepsForTime } from '../../engine/visualRunner';
 import { visualRng, visualSeed } from '../../engine/seeds';
 import { baselineValues } from '../../materials/properties';
 import { SIGNATURE_VIEW_ID, getVisualMaterial } from '../../materials/registry';
-import type { PropertyValues, Quality, VisualMaterial } from '../../materials/types';
+import type { PropertyValues, Quality, VisualMaterial, VisualMapping } from '../../materials/types';
 import { getVisualContext, releaseVisualContext } from '../../materials/visual/shared/gl';
 import type { SignatureBody } from '../../signature/extractClient';
 import { createSampler } from '../../signature/sampler';
@@ -138,6 +138,7 @@ export interface WakeCanvasProps {
   materialId?: string;
   /** Property values; the material's baseline by default. */
   materialProps?: PropertyValues;
+  mapping?: VisualMapping;
   quality?: Quality;
   /** Describes the wake for screen readers. */
   label: string;
@@ -153,6 +154,7 @@ export function WakeCanvas({
   playback,
   materialId = SIGNATURE_VIEW_ID,
   materialProps,
+  mapping,
   quality = 'standard',
   label,
   className,
@@ -242,6 +244,7 @@ export function WakeCanvas({
           quality,
           seed,
           rng: visualRng(PREVIEW_SEED),
+          mapping,
         })
         .then(() => {
           if (disposed || mine !== generation) {
@@ -311,7 +314,7 @@ export function WakeCanvas({
       releaseVisualContext(gl);
       canvas.remove();
     };
-  }, [clock, sampler, materialId, quality]);
+  }, [clock, sampler, materialId, quality, mapping]);
 
   const message = STATUS_MESSAGES[status];
   return (
